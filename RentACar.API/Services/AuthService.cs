@@ -1,6 +1,7 @@
 ﻿using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using MongoDB.Bson;
 using Microsoft.IdentityModel.Tokens;
 using RentACar.API.Data;
 using RentACar.API.DTOs;
@@ -10,16 +11,23 @@ using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 
+
 namespace RentACar.API.Services
 {
     public class AuthService(KorisnikDbContext context, IConfiguration configuration)
     {
         public async Task<Korisnik?> RegisterAsync(KorisnikDTO request)
         {
-            if (await context.Korisnici.AnyAsync(k => k.KorisnickoIme == request.KorisnickoIme)){
+            if (await context.Korisnici.AnyAsync(k => k.KorisnickoIme == request.KorisnickoIme))
+            {
                 return null;
             }
             var k = new Korisnik();
+
+            // --- DODAJ OVU LINIJU ---
+            // Ako je tvoj Id tipa string:
+            k.Id = ObjectId.GenerateNewId().ToString();
+
             var hPassword = new PasswordHasher<Korisnik>().HashPassword(k, request.Password);
             k.KorisnickoIme = request.KorisnickoIme;
             k.PasswordHash = hPassword;
@@ -33,7 +41,7 @@ namespace RentACar.API.Services
             return k;
         }
 
-        public async Task<TokenResponseDTO?> LoginAsync(KorisnikDTO request)
+        public async Task<TokenResponseDTO?> LoginAsync(LoginKorisnikDTO request)
         {
             var nk = await context.Korisnici.FirstOrDefaultAsync(k => k.KorisnickoIme == request.KorisnickoIme);
             if (nk is null)
@@ -45,7 +53,7 @@ namespace RentACar.API.Services
             {
                 return null;
             }
-            
+
             return await CreateTokenResponse(nk);
         }
 
@@ -97,15 +105,18 @@ namespace RentACar.API.Services
             return refreshToken;
         }
 
-        private async Task<Korisnik?> ValidateRefreshTokenAsync(string korisnikId, string refreshToken) {
+        private async Task<Korisnik?> ValidateRefreshTokenAsync(string korisnikId, string refreshToken)
+        {
             var k = await context.Korisnici.FindAsync(korisnikId);
-            if (k is null || k.RefreshToken != refreshToken || k.RefreshTokenExpiryTime <= DateTime.UtcNow) {
+            if (k is null || k.RefreshToken != refreshToken || k.RefreshTokenExpiryTime <= DateTime.UtcNow)
+            {
                 return null;
             }
             return k;
         }
 
-        public async Task<TokenResponseDTO?> RefreshTokensAsync(RefreshTokenRequestDTO request) { 
+        public async Task<TokenResponseDTO?> RefreshTokensAsync(RefreshTokenRequestDTO request)
+        {
             var k = await ValidateRefreshTokenAsync(request.UserId, request.RefreshToken);
             if (k is null)
                 return null;
